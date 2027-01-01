@@ -127,7 +127,10 @@ func bashInit() string {
 #   eval "$(yaks init bash)"
 
 # Dynamic prompt: shows [context|namespace] when yaks is active
-__yaks_orig_ps1="$PS1"
+# When this script is sourced again, PS1 may already hold our own prefix
+if [[ -z "${__yaks_orig_ps1+x}" || "$PS1" != '[\[\033[1;36m\]'*"$__yaks_orig_ps1" ]]; then
+    __yaks_orig_ps1="$PS1"
+fi
 __yaks_prompt_command() {
     if [ -n "$YAKS_ACTIVE" ] && [ -z "$YAKS_NO_PROMPT" ]; then
         PS1="[\[\033[1;36m\]${YAKS_CONTEXT}\[\033[0m\]|\[\033[1;33m\]${YAKS_NAMESPACE}\[\033[0m\]] ${__yaks_orig_ps1}"
@@ -135,7 +138,9 @@ __yaks_prompt_command() {
         PS1="$__yaks_orig_ps1"
     fi
 }
-PROMPT_COMMAND="__yaks_prompt_command${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+if [[ "${PROMPT_COMMAND:-}" != *__yaks_prompt_command* ]]; then
+    PROMPT_COMMAND="__yaks_prompt_command${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+fi
 
 # Shell wrapper: intercepts ctx/ns to eval env changes in the current shell
 yaks() {
@@ -180,8 +185,13 @@ func zshInit() string {
 #   eval "$(yaks init zsh)"
 
 # Dynamic prompt: shows [context|namespace] when yaks is active
-__yaks_orig_ps1="$PROMPT"
-precmd_functions+=(__yaks_update_prompt)
+# When this script is sourced again, PROMPT may already hold our own prefix
+if [[ -z "${__yaks_orig_ps1+x}" || "$PROMPT" != '[%F{cyan}'*"$__yaks_orig_ps1" ]]; then
+    __yaks_orig_ps1="$PROMPT"
+fi
+if [[ " ${precmd_functions[*]} " != *" __yaks_update_prompt "* ]]; then
+    precmd_functions+=(__yaks_update_prompt)
+fi
 __yaks_update_prompt() {
     if [[ -n "$YAKS_ACTIVE" ]] && [[ -z "$YAKS_NO_PROMPT" ]]; then
         PROMPT="[%F{cyan}${YAKS_CONTEXT}%f|%F{yellow}${YAKS_NAMESPACE}%f] ${__yaks_orig_ps1}"
@@ -367,7 +377,11 @@ func powershellInit() string {
 #   yaks init powershell | Out-String | Invoke-Expression
 
 # Dynamic prompt: shows [context|namespace] when yaks is active
-$__yaks_orig_prompt = $function:prompt
+# When this script runs again, the prompt may already be ours. Saving it as the
+# original would make it call itself forever.
+if ("$function:prompt" -notlike '*__yaks_orig_prompt*') {
+    $__yaks_orig_prompt = $function:prompt
+}
 function prompt {
     $p = & $__yaks_orig_prompt
     if ($env:YAKS_ACTIVE -eq '1' -and -not $env:YAKS_NO_PROMPT) {
