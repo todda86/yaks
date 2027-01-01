@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/todda86/yaks/pkg/kubeconfig"
@@ -22,50 +24,21 @@ Examples:
   yaks exec my-cluster default -- kubectl get pods
   yaks exec prod kube-system -- helm list
   yaks exec staging -n monitoring -- kubectl logs -f deploy/prometheus`,
-	Args:               cobra.MinimumNArgs(1),
-	DisableFlagParsing: false,
-	ValidArgsFunction:  completeExecArgs,
+	Args:              cobra.MinimumNArgs(1),
+	ValidArgsFunction: completeExecArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		contextName := args[0]
-
-		var namespace string
-		var command []string
-
-		// Find -- separator in os.Args to split positional from command args
-		dashIdx := -1
-		for i, a := range os.Args {
-			if a == "--" {
-				dashIdx = i
-				break
-			}
-		}
-
-		if dashIdx >= 0 && dashIdx+1 < len(os.Args) {
-			// -- was used: exec <context> [namespace] -- <cmd...>
-			command = os.Args[dashIdx+1:]
-			if execNamespace != "" {
-				namespace = execNamespace
-			} else if len(args) > 1 {
-				namespace = args[1]
-			}
-		} else {
-			// No --: exec <context> <namespace> <cmd...>
-			if execNamespace != "" {
-				namespace = execNamespace
-				command = args[1:]
-			} else if len(args) >= 3 {
-				namespace = args[1]
-				command = args[2:]
-			} else {
-				return cmd.Help()
-			}
-		}
-
-		if len(command) == 0 {
+		ea := parseExecArgs(args)
+		if ea.help {
 			return cmd.Help()
 		}
+		if len(ea.command) == 0 {
+			return fmt.Errorf("no command given (usage: yaks %s)", cmd.Use)
+		}
+		if ea.namespace == "" {
+			ea.namespace = execNamespace
+		}
 
-		exitCode, err := shell.ExecCommand(contextName, namespace, command)
+		exitCode, err := shell.ExecCommand(ea.context, ea.namespace, ea.command)
 		if err != nil {
 			return err
 		}
@@ -74,6 +47,66 @@ Examples:
 		}
 		return nil
 	},
+}
+
+type execArgs struct {
+	context   string
+	namespace string
+	command   []string
+	help      bool
+}
+
+// parseExecArgs splits everything from the context name onwards into
+//
+//	<context> [namespace] [-n namespace] [--] <command> [args...]
+//
+// Flag parsing stops at the context name (see SetInterspersed below), so that
+// flags meant for the child command are never taken as yaks flags. The -n flag
+// is therefore handled here when it follows the context. It wins over a
+// positional namespace. Without "--", the first word is the namespace unless
+// one was given with -n.
+func parseExecArgs(args []string) execArgs {
+	ea := execArgs{context: args[0]}
+	rest := args[1:]
+	flagNamespace := execNamespace
+	positional := ""
+
+	for len(rest) > 0 {
+		arg := rest[0]
+		switch {
+		case arg == "--":
+			ea.command = rest[1:]
+			rest = nil
+			continue
+		case arg == "-h" || arg == "--help":
+			ea.help = true
+			return ea
+		case (arg == "-n" || arg == "--namespace") && len(rest) > 1:
+			flagNamespace = rest[1]
+			rest = rest[2:]
+			continue
+		case strings.HasPrefix(arg, "--namespace="):
+			flagNamespace = strings.TrimPrefix(arg, "--namespace=")
+			rest = rest[1:]
+			continue
+		case strings.HasPrefix(arg, "-n") && len(arg) > 2:
+			flagNamespace = strings.TrimPrefix(strings.TrimPrefix(arg, "-n"), "=")
+			rest = rest[1:]
+			continue
+		case positional == "" && (flagNamespace == "" || len(rest) > 1 && rest[1] == "--"):
+			positional = arg
+			rest = rest[1:]
+			continue
+		}
+		ea.command = rest
+		rest = nil
+	}
+
+	ea.namespace = flagNamespace
+	if ea.namespace == "" {
+		ea.namespace = positional
+	}
+	return ea
 }
 
 // completeExecArgs provides tab-completion for the exec command's positional
@@ -100,5 +133,6 @@ func completeExecArgs(cmd *cobra.Command, args []string, toComplete string) ([]s
 }
 
 func init() {
+	execCmd.Flags().SetInterspersed(false)
 	execCmd.Flags().StringVarP(&execNamespace, "namespace", "n", "", "Namespace to use (alternative to positional arg)")
 }

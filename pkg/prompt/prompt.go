@@ -380,6 +380,52 @@ Register-ArgumentCompleter -Native -CommandName 'kns'  -ScriptBlock $__yaksCompl
 `
 }
 
+// psRestoreDashes returns a PowerShell function that puts back the "--" that
+// PowerShell removes from $args when calling a function. "yaks exec" needs it to
+// tell a namespace from a command. Shared by inline init and module.
+func psRestoreDashes() string {
+	return `# PowerShell drops an unquoted -- when calling a function. Find the call in its
+# source text and put the -- back in the same position.
+function __yaks_restoreDashes($invocation, $callArgs) {
+    $callArgs = @($callArgs)
+    if ($callArgs.Count -lt 1 -or $callArgs[0] -ne 'exec') { return ,$callArgs }
+    try {
+        $parser = [System.Management.Automation.Language.Parser]
+        $line = 1
+        if ($invocation.ScriptName) {
+            $ast = $parser::ParseFile($invocation.ScriptName, [ref]$null, [ref]$null)
+            $line = $invocation.ScriptLineNumber
+        } else {
+            $ast = $parser::ParseInput($invocation.Line, [ref]$null, [ref]$null)
+        }
+        $call = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.CommandAst] -and
+            $node.Extent.StartLineNumber -eq $line -and
+            $node.Extent.StartColumnNumber -eq $invocation.OffsetInLine
+        }, $true)
+        if (-not $call) { return ,$callArgs }
+
+        for ($i = 1; $i -lt $call.CommandElements.Count; $i++) {
+            $element = $call.CommandElements[$i]
+            if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
+                if ($element.Extent.Text -eq '--') {
+                    $list = [System.Collections.ArrayList]$callArgs
+                    $list.Insert($i - 1, '--')
+                    return ,$list.ToArray()
+                }
+                # -name:value is one element but two arguments
+                if ($element.Argument) { break }
+            }
+            # A splatted variable expands to an unknown number of arguments
+            if ($element.Splatted) { break }
+        }
+    } catch { }
+    return ,$callArgs
+}
+`
+}
+
 func powershellInit() string {
 	// Simple wrapper functions + Register-ArgumentCompleter -Native for completion.
 	// -Native completers run in the caller's scope and work for all positional args.
@@ -405,6 +451,7 @@ function prompt {
     return $p
 }
 
+` + psRestoreDashes() + `
 # Shell wrapper: intercepts ctx/ns to eval env changes in the current shell
 function yaks {
     if ($args.Count -ge 1) {
@@ -434,7 +481,8 @@ function yaks {
             }
         }
     }
-    & (Get-Command yaks -CommandType Application | Select-Object -First 1) @args
+    $fullArgs = __yaks_restoreDashes $MyInvocation $args
+    & (Get-Command yaks -CommandType Application | Select-Object -First 1) @fullArgs
 }
 
 function ktx { yaks ctx @args }
@@ -500,6 +548,7 @@ function prompt {
     return $p
 }
 
+` + psRestoreDashes() + `
 # ---------------------------------------------------------------------------
 # Shell wrapper: intercepts ctx/ns to eval env changes in the current shell
 # ---------------------------------------------------------------------------
@@ -537,7 +586,8 @@ function yaks {
             }
         }
     }
-    & $yaksBin @args
+    $fullArgs = __yaks_restoreDashes $MyInvocation $args
+    & $yaksBin @fullArgs
 }
 
 # ---------------------------------------------------------------------------
