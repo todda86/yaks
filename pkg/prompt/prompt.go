@@ -141,7 +141,11 @@ PROMPT_COMMAND="__yaks_prompt_command${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
 yaks() {
     case "${1:-}" in
         ctx|context)
-            local _yaks_old_tmpdir="${YAKS_TMPDIR:-}"
+            # Only clean up a directory this shell created, never an inherited one
+            local _yaks_old_tmpdir=""
+            if [ "${__yaks_owner:-}" = "$$:${BASHPID:-}:${BASH_SUBSHELL:-}${ZSH_SUBSHELL:-}" ]; then
+                _yaks_old_tmpdir="${__yaks_owned_tmpdir:-}"
+            fi
             local _yaks_eval
             _yaks_eval=$(command yaks ctx --shell-eval bash "${@:2}")
             local _yaks_status=$?
@@ -190,7 +194,11 @@ __yaks_update_prompt() {
 yaks() {
     case "${1:-}" in
         ctx|context)
-            local _yaks_old_tmpdir="${YAKS_TMPDIR:-}"
+            # Only clean up a directory this shell created, never an inherited one
+            local _yaks_old_tmpdir=""
+            if [ "${__yaks_owner:-}" = "$$:${BASHPID:-}:${BASH_SUBSHELL:-}${ZSH_SUBSHELL:-}" ]; then
+                _yaks_old_tmpdir="${__yaks_owned_tmpdir:-}"
+            fi
             local _yaks_eval
             _yaks_eval=$(command yaks ctx --shell-eval zsh "${@:2}")
             local _yaks_status=$?
@@ -252,7 +260,8 @@ function yaks --wraps=yaks --description 'yaks context/namespace switcher'
     if test (count $argv) -ge 1
         switch $argv[1]
             case ctx context
-                set -l _yaks_old_tmpdir $YAKS_TMPDIR
+                # Only clean up a directory this shell created, never an inherited one
+                set -l _yaks_old_tmpdir $__yaks_owned_tmpdir
                 command yaks ctx --shell-eval fish $argv[2..] | source
                 set -l _yaks_status $pipestatus[1]
                 if test $_yaks_status -eq 0 -a -n "$_yaks_old_tmpdir" -a "$_yaks_old_tmpdir" != "$YAKS_TMPDIR"
@@ -376,7 +385,8 @@ function yaks {
     if ($args.Count -ge 1) {
         switch ($args[0]) {
             { $_ -in 'ctx','context' } {
-                $oldTmpDir = $env:YAKS_TMPDIR
+                # Only clean up a directory this shell created, never an inherited one
+                $oldTmpDir = Get-Variable -Name '__yaks_owned_tmpdir' -Scope Global -ValueOnly -ErrorAction SilentlyContinue
                 $remaining = @($args | Select-Object -Skip 1)
                 $output = & (Get-Command yaks -CommandType Application | Select-Object -First 1) ctx --shell-eval powershell @remaining
                 $exitCode = $LASTEXITCODE
@@ -478,7 +488,8 @@ function yaks {
     if ($args.Count -ge 1) {
         switch ($args[0]) {
             { $_ -in 'ctx','context' } {
-                $oldTmpDir = $env:YAKS_TMPDIR
+                # Only clean up a directory this shell created, never an inherited one
+                $oldTmpDir = Get-Variable -Name '__yaks_owned_tmpdir' -Scope Global -ValueOnly -ErrorAction SilentlyContinue
                 $remaining = @($args | Select-Object -Skip 1)
                 $output = & $yaksBin ctx --shell-eval powershell @remaining
                 $exitCode = $LASTEXITCODE
