@@ -172,6 +172,12 @@ func OriginalKubeconfig() string {
 // for the given shell type. This is used by the shell wrapper function
 // (set up via "yaks init") to apply context switches in the current shell
 // without spawning a subshell.
+//
+// Besides the exported variables, the script records tmpDir in the unexported
+// __yaks_owned_tmpdir. Child processes inherit YAKS_TMPDIR but not this, so the
+// wrapper uses it to delete only directories created by its own shell. Forked
+// bash/zsh subshells do copy unexported variables, so those shells also record
+// an owner ID in __yaks_owner.
 func EnvScript(shellType, tmpDir, kubeconfigPath, originalKC, context, namespace string) string {
 	switch shellType {
 	case "fish":
@@ -182,6 +188,7 @@ func EnvScript(shellType, tmpDir, kubeconfigPath, originalKC, context, namespace
 		fmt.Fprintf(&b, "set -gx YAKS_NAMESPACE %s\n", shellQuote(namespace))
 		fmt.Fprintf(&b, "set -gx YAKS_ACTIVE 1\n")
 		fmt.Fprintf(&b, "set -gx YAKS_TMPDIR %s\n", shellQuote(tmpDir))
+		fmt.Fprintf(&b, "set -gu __yaks_owned_tmpdir %s\n", shellQuote(tmpDir))
 		return b.String()
 	case "bash", "zsh":
 		var b strings.Builder
@@ -191,6 +198,8 @@ func EnvScript(shellType, tmpDir, kubeconfigPath, originalKC, context, namespace
 		fmt.Fprintf(&b, "export YAKS_NAMESPACE=%s\n", shellQuote(namespace))
 		fmt.Fprintf(&b, "export YAKS_ACTIVE=1\n")
 		fmt.Fprintf(&b, "export YAKS_TMPDIR=%s\n", shellQuote(tmpDir))
+		fmt.Fprintf(&b, "__yaks_owned_tmpdir=%s\n", shellQuote(tmpDir))
+		b.WriteString("__yaks_owner=\"$$:${BASHPID:-}:${BASH_SUBSHELL:-}${ZSH_SUBSHELL:-}\"\n")
 		return b.String()
 	case "powershell":
 		var b strings.Builder
@@ -200,6 +209,7 @@ func EnvScript(shellType, tmpDir, kubeconfigPath, originalKC, context, namespace
 		fmt.Fprintf(&b, "$env:YAKS_NAMESPACE = %s\n", psQuote(namespace))
 		fmt.Fprintf(&b, "$env:YAKS_ACTIVE = '1'\n")
 		fmt.Fprintf(&b, "$env:YAKS_TMPDIR = %s\n", psQuote(tmpDir))
+		fmt.Fprintf(&b, "$global:__yaks_owned_tmpdir = %s\n", psQuote(tmpDir))
 		return b.String()
 	default:
 		return ""
