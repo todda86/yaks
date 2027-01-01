@@ -37,6 +37,16 @@ func Execute() error {
 }
 
 func init() {
+	// The shell wrappers eval whatever a --shell-eval command writes to stdout,
+	// so help must go to stderr there.
+	defaultHelp := rootCmd.HelpFunc()
+	rootCmd.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		if f := cmd.Flags().Lookup("shell-eval"); f != nil && f.Value.String() != "" {
+			cmd.SetOut(cmd.ErrOrStderr())
+		}
+		defaultHelp(cmd, args)
+	})
+
 	rootCmd.AddCommand(activateCmd)
 	rootCmd.AddCommand(ctxCmd)
 	rootCmd.AddCommand(nsCmd)
