@@ -3,8 +3,11 @@ package kubeconfig
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func writeTempKubeconfig(t *testing.T, content string) string {
@@ -484,5 +487,133 @@ func TestSaveAndReload_RoundTrip(t *testing.T) {
 	}
 	if !loaded.Clusters[0].Cluster.InsecureSkipTLSVerify {
 		t.Error("InsecureSkipTLSVerify not preserved in round-trip")
+	}
+}
+
+// Every key here that yaks does not model must survive a load/save cycle.
+const kubeconfigWithUnmodeledFields = `apiVersion: v1
+kind: Config
+current-context: dev
+extensions:
+- name: top
+  extension: {a: 1}
+clusters:
+- name: c1
+  cluster:
+    server: https://c1.example.com
+    proxy-url: http://proxy:3128
+    tls-server-name: internal.example.com
+    disable-compression: true
+    extensions:
+    - name: minikube
+      extension: {provider: minikube.sigs.k8s.io}
+contexts:
+- name: dev
+  context:
+    cluster: c1
+    user: u1
+    namespace: default
+    extensions:
+    - name: ctx-ext
+      extension: {b: two}
+users:
+- name: u1
+  user:
+    tokenFile: /var/run/token
+    as: admin
+    as-groups: [system:masters]
+    exec:
+      apiVersion: client.authentication.k8s.io/v1
+      command: aws
+      args: [eks, get-token]
+      env:
+      - name: AWS_PROFILE
+        value: dev
+      installHint: install the aws cli
+      interactiveMode: IfAvailable
+      provideClusterInfo: true
+`
+
+func TestSave_PreservesUnmodeledFields(t *testing.T) {
+	path := writeTempKubeconfig(t, kubeconfigWithUnmodeledFields)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if err := Save(cfg, path); err != nil {
+		t.Fatalf("Save() error: %v", err)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want map[string]any
+	if err := yaml.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal([]byte(kubeconfigWithUnmodeledFields), &want); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("kubeconfig changed by load/save\n got: %v\nwant: %v", got, want)
+	}
+}
+
+func TestSave_LeavesNoTempFiles(t *testing.T) {
+	path := writeTempKubeconfig(t, sampleKubeconfig)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(cfg, path); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("expected only the kubeconfig, found %v", entries)
+	}
+}
+
+func TestSave_KeepsSymlinkAndMode(t *testing.T) {
+	target := writeTempKubeconfig(t, sampleKubeconfig)
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(target, 0640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	cfg, err := Load(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.SetNamespace("dev", "changed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(cfg, link); err != nil {
+		t.Fatal(err)
+	}
+
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("symlink was replaced (info %v, err %v)", info, err)
+	}
+	reloaded, err := Load(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ctx, _ := reloaded.GetContext("dev"); ctx == nil || ctx.Context.Namespace != "changed" {
+		t.Error("symlink target was not updated")
+	}
+	if runtime.GOOS != "windows" {
+		if info, _ := os.Stat(target); info.Mode().Perm() != 0640 {
+			t.Errorf("mode = %v, want 0640", info.Mode().Perm())
+		}
 	}
 }

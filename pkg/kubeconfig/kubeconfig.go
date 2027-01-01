@@ -11,6 +11,10 @@ import (
 )
 
 // KubeConfig represents the structure of a kubeconfig file.
+//
+// yaks only models the fields it uses. Every struct below also has an inline
+// Extra map that captures all other keys, so that loading and saving a file
+// never drops settings such as proxy-url, tokenFile, or interactiveMode.
 type KubeConfig struct {
 	APIVersion     string         `yaml:"apiVersion"`
 	Kind           string         `yaml:"kind"`
@@ -19,12 +23,16 @@ type KubeConfig struct {
 	Contexts       []NamedContext `yaml:"contexts"`
 	Users          []NamedUser    `yaml:"users"`
 	Preferences    map[string]any `yaml:"preferences,omitempty"`
+
+	Extra map[string]any `yaml:",inline"`
 }
 
 // NamedCluster associates a name with a cluster config.
 type NamedCluster struct {
 	Name    string  `yaml:"name"`
 	Cluster Cluster `yaml:"cluster"`
+
+	Extra map[string]any `yaml:",inline"`
 }
 
 // Cluster holds the cluster connection information.
@@ -33,12 +41,16 @@ type Cluster struct {
 	CertificateAuthority     string `yaml:"certificate-authority,omitempty"`
 	CertificateAuthorityData string `yaml:"certificate-authority-data,omitempty"`
 	InsecureSkipTLSVerify    bool   `yaml:"insecure-skip-tls-verify,omitempty"`
+
+	Extra map[string]any `yaml:",inline"`
 }
 
 // NamedContext associates a name with a context config.
 type NamedContext struct {
 	Name    string  `yaml:"name"`
 	Context Context `yaml:"context"`
+
+	Extra map[string]any `yaml:",inline"`
 }
 
 // Context holds the context information.
@@ -46,12 +58,16 @@ type Context struct {
 	Cluster   string `yaml:"cluster"`
 	User      string `yaml:"user"`
 	Namespace string `yaml:"namespace,omitempty"`
+
+	Extra map[string]any `yaml:",inline"`
 }
 
 // NamedUser associates a name with a user config.
 type NamedUser struct {
 	Name string `yaml:"name"`
 	User User   `yaml:"user"`
+
+	Extra map[string]any `yaml:",inline"`
 }
 
 // User holds user authentication information.
@@ -65,6 +81,8 @@ type User struct {
 	Password              string        `yaml:"password,omitempty"`
 	Exec                  *ExecConfig   `yaml:"exec,omitempty"`
 	AuthProvider          *AuthProvider `yaml:"auth-provider,omitempty"`
+
+	Extra map[string]any `yaml:",inline"`
 }
 
 // ExecConfig holds exec-based auth plugin configuration.
@@ -73,18 +91,24 @@ type ExecConfig struct {
 	Command    string       `yaml:"command"`
 	Args       []string     `yaml:"args,omitempty"`
 	Env        []ExecEnvVar `yaml:"env,omitempty"`
+
+	Extra map[string]any `yaml:",inline"`
 }
 
 // ExecEnvVar holds env vars for exec auth plugins.
 type ExecEnvVar struct {
 	Name  string `yaml:"name"`
 	Value string `yaml:"value"`
+
+	Extra map[string]any `yaml:",inline"`
 }
 
 // AuthProvider holds auth provider configuration.
 type AuthProvider struct {
 	Name   string            `yaml:"name"`
 	Config map[string]string `yaml:"config,omitempty"`
+
+	Extra map[string]any `yaml:",inline"`
 }
 
 // DefaultKubeconfigPath returns the default kubeconfig path for the current OS.
@@ -185,11 +209,18 @@ func LoadAll() (*KubeConfig, string, error) {
 	return merged, paths[0], nil
 }
 
-// Save writes a kubeconfig to a file.
+// Save writes a kubeconfig to a file. The content is written to a temporary
+// file in the same directory and renamed into place, so an interrupted write
+// cannot leave a truncated kubeconfig behind. Symlinks are followed, and the
+// permissions of an existing file are kept.
 func Save(config *KubeConfig, path string) error {
 	data, err := yaml.Marshal(config)
 	if err != nil {
 		return fmt.Errorf("failed to marshal kubeconfig: %w", err)
+	}
+
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
 	}
 
 	dir := filepath.Dir(path)
@@ -197,11 +228,40 @@ func Save(config *KubeConfig, path string) error {
 		return fmt.Errorf("failed to create directory %s: %w", dir, err)
 	}
 
-	if err := os.WriteFile(path, data, 0600); err != nil {
+	if err := writeFileAtomic(path, data); err != nil {
 		return fmt.Errorf("failed to write kubeconfig %s: %w", path, err)
 	}
 
 	return nil
+}
+
+func writeFileAtomic(path string, data []byte) error {
+	mode := os.FileMode(0600)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".yaks-config-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // no-op once renamed
+
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), mode); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // ListContextNames returns a list of all context names.
