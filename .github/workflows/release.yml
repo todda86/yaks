@@ -47,8 +47,9 @@ jobs:
           SUFFIX: ${{ matrix.suffix }}
         run: |
           VERSION="${GITHUB_REF_NAME}"
+          COMMIT="${GITHUB_SHA::7}"
           BINARY="yaks-${GOOS}-${GOARCH}${SUFFIX}"
-          go build -trimpath -ldflags "-s -w -X github.com/todda86/yaks/cmd.version=${VERSION}" -o "${BINARY}" .
+          go build -trimpath -ldflags "-s -w -X github.com/todda86/yaks/cmd.version=${VERSION} -X github.com/todda86/yaks/cmd.commit=${COMMIT}" -o "${BINARY}" .
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -57,7 +58,7 @@ jobs:
           path: yaks-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.suffix }}
 
   release:
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
