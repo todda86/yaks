@@ -130,7 +130,9 @@ func bashInit() string {
 __yaks_orig_ps1="$PS1"
 __yaks_prompt_command() {
     if [ -n "$YAKS_ACTIVE" ] && [ -z "$YAKS_NO_PROMPT" ]; then
-        PS1="[\[\033[1;36m\]${YAKS_CONTEXT}\[\033[0m\]|\[\033[1;33m\]${YAKS_NAMESPACE}\[\033[0m\]] ${__yaks_orig_ps1}"
+        # Leave the variables for bash to expand when it draws the prompt. Their
+        # values are not expanded again, so $(...) in a name is never executed.
+        PS1="[\[\033[1;36m\]\${YAKS_CONTEXT}\[\033[0m\]|\[\033[1;33m\]\${YAKS_NAMESPACE}\[\033[0m\]] ${__yaks_orig_ps1}"
     else
         PS1="$__yaks_orig_ps1"
     fi
@@ -184,7 +186,16 @@ __yaks_orig_ps1="$PROMPT"
 precmd_functions+=(__yaks_update_prompt)
 __yaks_update_prompt() {
     if [[ -n "$YAKS_ACTIVE" ]] && [[ -z "$YAKS_NO_PROMPT" ]]; then
-        PROMPT="[%F{cyan}${YAKS_CONTEXT}%f|%F{yellow}${YAKS_NAMESPACE}%f] ${__yaks_orig_ps1}"
+        # Double any % so names are not read as prompt escapes
+        __yaks_ps1_ctx="${YAKS_CONTEXT//\%/%%}"
+        __yaks_ps1_ns="${YAKS_NAMESPACE//\%/%%}"
+        if [[ -o prompt_subst ]]; then
+            # Leave the variables for zsh to expand when it draws the prompt, so
+            # that $(...) in a name is never executed.
+            PROMPT="[%F{cyan}\${__yaks_ps1_ctx}%f|%F{yellow}\${__yaks_ps1_ns}%f] ${__yaks_orig_ps1}"
+        else
+            PROMPT="[%F{cyan}${__yaks_ps1_ctx}%f|%F{yellow}${__yaks_ps1_ns}%f] ${__yaks_orig_ps1}"
+        fi
     else
         PROMPT="$__yaks_orig_ps1"
     fi
