@@ -23,6 +23,14 @@ yaks uses **in-place eval-based switching** (bash, zsh, fish, PowerShell) so con
 
 ## Installation
 
+### Homebrew (macOS and Linux)
+
+```bash
+brew install todda86/tap/yaks
+```
+
+Then load yaks in your shell profile (see [Shell prompt integration](#shell-prompt-integration)).
+
 ### From source
 
 ```bash
@@ -410,10 +418,10 @@ yaks/
 │   ├── prompt/               # Shell prompt integration scripts
 │   └── fzf/                  # Interactive selection (fzf + fallback)
 ├── Makefile                  # Build, test, cross-compile targets
-├── .goreleaser.yml           # Release automation config
+├── LICENSE                   # MIT license
 └── .gitignore
 ```
 
 ## License
 
-MIT
+[MIT](LICENSE)
