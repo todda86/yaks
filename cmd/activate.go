@@ -55,6 +55,9 @@ Usage in shell init:
 			return err
 		}
 
+		aliases := loadAliases()
+		contexts := cfg.ListContextNames()
+		label := aliases.Label(contextName, contexts)
 		originalKC := shell.OriginalKubeconfig()
 
 		// Build env for pre-hooks
@@ -62,6 +65,7 @@ Usage in shell init:
 		env = append(env,
 			fmt.Sprintf("KUBECONFIG=%s", kubeconfigPath),
 			fmt.Sprintf("YAKS_CONTEXT=%s", contextName),
+			fmt.Sprintf("YAKS_CONTEXT_LABEL=%s", label),
 			fmt.Sprintf("YAKS_NAMESPACE=%s", resolvedNs),
 			"YAKS_ACTIVE=1",
 		)
@@ -78,10 +82,10 @@ Usage in shell init:
 		}
 
 		if !state.Quiet() {
-			fmt.Fprintf(os.Stderr, "\033[1;36m%s\033[0m|\033[1;33m%s\033[0m — activated\n", contextName, resolvedNs)
+			fmt.Fprintf(os.Stderr, "\033[1;36m%s\033[0m|\033[1;33m%s\033[0m — activated\n", describeContext(aliases, "", contextName, contexts), resolvedNs)
 		}
 
-		script := shell.EnvScript(activateShellEval, tmpDir, kubeconfigPath, originalKC, contextName, resolvedNs)
+		script := shell.EnvScript(activateShellEval, tmpDir, kubeconfigPath, originalKC, contextName, label, resolvedNs)
 		if script == "" {
 			os.RemoveAll(tmpDir)
 			return fmt.Errorf("unsupported shell type for --shell-eval: %s", activateShellEval)

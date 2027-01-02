@@ -77,14 +77,7 @@ report child-switch $env:KUBECONFIG
 // TestSessionTmpDirOwnership runs the generated integration scripts in every
 // shell installed on this machine.
 func TestSessionTmpDirOwnership(t *testing.T) {
-	binDir := t.TempDir()
-	bin := filepath.Join(binDir, "yaks")
-	if runtime.GOOS == "windows" {
-		bin += ".exe"
-	}
-	if out, err := exec.Command("go", "build", "-o", bin, "..").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
+	binDir := filepath.Dir(buildYaks(t))
 
 	moduleDir := t.TempDir()
 	writeFile(t, filepath.Join(moduleDir, "YaksInit.psd1"), prompt.PowerShellModuleManifest())
@@ -163,6 +156,19 @@ func TestSessionTmpDirOwnership(t *testing.T) {
 			}
 		})
 	}
+}
+
+// buildYaks builds the yaks binary and returns its path.
+func buildYaks(t *testing.T) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "yaks")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	if out, err := exec.Command("go", "build", "-o", bin, "..").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	return bin
 }
 
 func isWSLLauncher(path string) bool {

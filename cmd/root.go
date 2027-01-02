@@ -50,6 +50,7 @@ func init() {
 	rootCmd.AddCommand(activateCmd)
 	rootCmd.AddCommand(ctxCmd)
 	rootCmd.AddCommand(nsCmd)
+	rootCmd.AddCommand(aliasCmd)
 	rootCmd.AddCommand(execCmd)
 	rootCmd.AddCommand(infoCmd)
 	rootCmd.AddCommand(initShellCmd)

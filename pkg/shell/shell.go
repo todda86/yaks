@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/todda86/yaks/pkg/alias"
 	"github.com/todda86/yaks/pkg/hooks"
 	"github.com/todda86/yaks/pkg/kubeconfig"
 	"github.com/todda86/yaks/pkg/state"
@@ -23,13 +24,12 @@ func SpawnShell(contextName, namespace string) error {
 // SpawnShellWithConfig is like SpawnShell but accepts an explicit hooks config.
 // Pass nil to load the default config file.
 func SpawnShellWithConfig(contextName, namespace string, cfg *hooks.Config) error {
-	tmpDir, tmpKubeconfig, ctx, env, err := setupIsolatedEnv(contextName, namespace)
+	tmpDir, _, ctx, env, err := setupIsolatedEnv(contextName, namespace)
 	if err != nil {
 		return err
 	}
 
 	depth := state.GetDepth() + 1
-	env = buildEnv(tmpKubeconfig, contextName, ctx.Context.Namespace, depth)
 
 	// Load hooks config
 	if cfg == nil {
@@ -97,13 +97,11 @@ func ExecCommand(contextName, namespace string, command []string) (int, error) {
 
 // ExecCommandWithConfig is like ExecCommand but accepts an explicit hooks config.
 func ExecCommandWithConfig(contextName, namespace string, command []string, cfg *hooks.Config) (int, error) {
-	tmpDir, tmpKubeconfig, ctx, _, err := setupIsolatedEnv(contextName, namespace)
+	tmpDir, _, _, env, err := setupIsolatedEnv(contextName, namespace)
 	if err != nil {
 		return 1, err
 	}
 	defer os.RemoveAll(tmpDir)
-
-	env := buildEnv(tmpKubeconfig, contextName, ctx.Context.Namespace, state.GetDepth()+1)
 
 	// Load hooks config
 	if cfg == nil {
@@ -173,18 +171,22 @@ func OriginalKubeconfig() string {
 // (set up via "yaks init") to apply context switches in the current shell
 // without spawning a subshell.
 //
+// label is the text the prompt shows for the context. It is always set, so that
+// a label from an earlier switch never stays behind.
+//
 // Besides the exported variables, the script records tmpDir in the unexported
 // __yaks_owned_tmpdir. Child processes inherit YAKS_TMPDIR but not this, so the
 // wrapper uses it to delete only directories created by its own shell. Forked
 // bash/zsh subshells do copy unexported variables, so those shells also record
 // an owner ID in __yaks_owner.
-func EnvScript(shellType, tmpDir, kubeconfigPath, originalKC, context, namespace string) string {
+func EnvScript(shellType, tmpDir, kubeconfigPath, originalKC, context, label, namespace string) string {
 	switch shellType {
 	case "fish":
 		var b strings.Builder
 		fmt.Fprintf(&b, "set -gx KUBECONFIG %s\n", shellQuote(kubeconfigPath))
 		fmt.Fprintf(&b, "set -gx YAKS_KUBECONFIG %s\n", shellQuote(originalKC))
 		fmt.Fprintf(&b, "set -gx YAKS_CONTEXT %s\n", shellQuote(context))
+		fmt.Fprintf(&b, "set -gx YAKS_CONTEXT_LABEL %s\n", shellQuote(label))
 		fmt.Fprintf(&b, "set -gx YAKS_NAMESPACE %s\n", shellQuote(namespace))
 		fmt.Fprintf(&b, "set -gx YAKS_ACTIVE 1\n")
 		fmt.Fprintf(&b, "set -gx YAKS_TMPDIR %s\n", shellQuote(tmpDir))
@@ -195,6 +197,7 @@ func EnvScript(shellType, tmpDir, kubeconfigPath, originalKC, context, namespace
 		fmt.Fprintf(&b, "export KUBECONFIG=%s\n", shellQuote(kubeconfigPath))
 		fmt.Fprintf(&b, "export YAKS_KUBECONFIG=%s\n", shellQuote(originalKC))
 		fmt.Fprintf(&b, "export YAKS_CONTEXT=%s\n", shellQuote(context))
+		fmt.Fprintf(&b, "export YAKS_CONTEXT_LABEL=%s\n", shellQuote(label))
 		fmt.Fprintf(&b, "export YAKS_NAMESPACE=%s\n", shellQuote(namespace))
 		fmt.Fprintf(&b, "export YAKS_ACTIVE=1\n")
 		fmt.Fprintf(&b, "export YAKS_TMPDIR=%s\n", shellQuote(tmpDir))
@@ -206,6 +209,7 @@ func EnvScript(shellType, tmpDir, kubeconfigPath, originalKC, context, namespace
 		fmt.Fprintf(&b, "$env:KUBECONFIG = %s\n", psQuote(kubeconfigPath))
 		fmt.Fprintf(&b, "$env:YAKS_KUBECONFIG = %s\n", psQuote(originalKC))
 		fmt.Fprintf(&b, "$env:YAKS_CONTEXT = %s\n", psQuote(context))
+		fmt.Fprintf(&b, "$env:YAKS_CONTEXT_LABEL = %s\n", psQuote(label))
 		fmt.Fprintf(&b, "$env:YAKS_NAMESPACE = %s\n", psQuote(namespace))
 		fmt.Fprintf(&b, "$env:YAKS_ACTIVE = '1'\n")
 		fmt.Fprintf(&b, "$env:YAKS_TMPDIR = %s\n", psQuote(tmpDir))
@@ -279,7 +283,13 @@ func setupIsolatedEnv(contextName, namespace string) (tmpDir, tmpKubeconfig stri
 	}
 
 	depth := state.GetDepth() + 1
-	env = buildEnv(tmpKubeconfig, contextName, ctx.Context.Namespace, depth)
+	// A broken config file must not stop the switch; the prompt then shows the
+	// full name.
+	label := contextName
+	if aliases, err := alias.Load(); err == nil {
+		label = aliases.Label(contextName, cfg.ListContextNames())
+	}
+	env = buildEnv(tmpKubeconfig, contextName, label, ctx.Context.Namespace, depth)
 
 	return tmpDir, tmpKubeconfig, ctx, env, nil
 }
@@ -342,7 +352,7 @@ func detectShell() string {
 }
 
 // buildEnv creates the environment for the subshell with yaks-specific variables.
-func buildEnv(kubeconfigPath, context, namespace string, depth int) []string {
+func buildEnv(kubeconfigPath, context, label, namespace string, depth int) []string {
 	env := os.Environ()
 
 	// Filter out existing KUBECONFIG and yaks vars
@@ -350,7 +360,7 @@ func buildEnv(kubeconfigPath, context, namespace string, depth int) []string {
 	for _, e := range env {
 		key := strings.SplitN(e, "=", 2)[0]
 		switch key {
-		case "KUBECONFIG", "YAKS_CONTEXT", "YAKS_NAMESPACE", "YAKS_DEPTH", "YAKS_ACTIVE", "YAKS_KUBECONFIG":
+		case "KUBECONFIG", "YAKS_CONTEXT", "YAKS_CONTEXT_LABEL", "YAKS_NAMESPACE", "YAKS_DEPTH", "YAKS_ACTIVE", "YAKS_KUBECONFIG":
 			continue
 		default:
 			filtered = append(filtered, e)
@@ -373,6 +383,7 @@ func buildEnv(kubeconfigPath, context, namespace string, depth int) []string {
 		fmt.Sprintf("KUBECONFIG=%s", kubeconfigPath),
 		fmt.Sprintf("YAKS_KUBECONFIG=%s", originalKC),
 		fmt.Sprintf("YAKS_CONTEXT=%s", context),
+		fmt.Sprintf("YAKS_CONTEXT_LABEL=%s", label),
 		fmt.Sprintf("YAKS_NAMESPACE=%s", namespace),
 		fmt.Sprintf("YAKS_DEPTH=%d", depth),
 		"YAKS_ACTIVE=1",

@@ -15,6 +15,15 @@ func GetCurrentContext() string {
 	return os.Getenv("YAKS_CONTEXT")
 }
 
+// GetContextLabel returns the text to show for the current context in a prompt:
+// the full name, or an alias if the user asked for that.
+func GetContextLabel() string {
+	if label := os.Getenv("YAKS_CONTEXT_LABEL"); label != "" {
+		return label
+	}
+	return GetCurrentContext()
+}
+
 // GetCurrentNamespace returns the current yaks namespace, if inside a managed shell.
 func GetCurrentNamespace() string {
 	return os.Getenv("YAKS_NAMESPACE")

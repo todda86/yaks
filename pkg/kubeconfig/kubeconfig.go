@@ -228,14 +228,16 @@ func Save(config *KubeConfig, path string) error {
 		return fmt.Errorf("failed to create directory %s: %w", dir, err)
 	}
 
-	if err := writeFileAtomic(path, data); err != nil {
+	if err := WriteFileAtomic(path, data); err != nil {
 		return fmt.Errorf("failed to write kubeconfig %s: %w", path, err)
 	}
 
 	return nil
 }
 
-func writeFileAtomic(path string, data []byte) error {
+// WriteFileAtomic replaces the file at path in one step. It keeps the
+// permissions of an existing file and creates new files readable by the user only.
+func WriteFileAtomic(path string, data []byte) error {
 	mode := os.FileMode(0600)
 	if info, err := os.Stat(path); err == nil {
 		mode = info.Mode().Perm()

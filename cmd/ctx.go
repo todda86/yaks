@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/fatih/color"
 	"github.com/spf13/cobra"
@@ -35,39 +36,34 @@ terminals.`,
 			return err
 		}
 
-		var contextName string
+		aliases := loadAliases()
+		contexts := cfg.ListContextNames()
+
+		var contextName, typed string
 
 		if len(args) > 0 {
-			contextName = args[0]
+			typed = args[0]
+			contextName, err = aliases.Resolve(typed, contexts)
+			if err != nil {
+				return err
+			}
 			if _, err := cfg.GetContext(contextName); err != nil {
 				return err
 			}
 		} else {
-			contexts := cfg.ListContextNames()
 			if len(contexts) == 0 {
 				return fmt.Errorf("no contexts found in kubeconfig")
 			}
 
-			current := cfg.CurrentContext
-			items := make([]string, len(contexts))
-			for i, c := range contexts {
-				if c == current {
-					items[i] = fmt.Sprintf("%s (current)", c)
-				} else {
-					items[i] = c
-				}
-			}
-
+			items, byItem := contextItems(aliases, contexts, cfg.CurrentContext)
 			selected, err := fzf.Select(items, "Select context")
 			if err != nil {
 				return err
 			}
-
-			contextName = selected
-			if len(contextName) > 10 && contextName[len(contextName)-10:] == " (current)" {
-				contextName = contextName[:len(contextName)-10]
-			}
+			contextName = byItem[strings.TrimSpace(selected)]
 		}
+
+		description := describeContext(aliases, typed, contextName, contexts)
 
 		// Eval mode: output shell commands for the wrapper function to eval
 		if ctxShellEval != "" {
@@ -76,6 +72,7 @@ terminals.`,
 				return err
 			}
 
+			label := aliases.Label(contextName, contexts)
 			originalKC := shell.OriginalKubeconfig()
 
 			// Build env for pre-hooks
@@ -83,6 +80,7 @@ terminals.`,
 			env = append(env,
 				fmt.Sprintf("KUBECONFIG=%s", kubeconfigPath),
 				fmt.Sprintf("YAKS_CONTEXT=%s", contextName),
+				fmt.Sprintf("YAKS_CONTEXT_LABEL=%s", label),
 				fmt.Sprintf("YAKS_NAMESPACE=%s", resolvedNs),
 				"YAKS_ACTIVE=1",
 			)
@@ -99,10 +97,10 @@ terminals.`,
 			}
 
 			if !state.Quiet() {
-				fmt.Fprintf(os.Stderr, "\033[1;36m%s\033[0m|\033[1;33m%s\033[0m — switched\n", contextName, resolvedNs)
+				fmt.Fprintf(os.Stderr, "\033[1;36m%s\033[0m|\033[1;33m%s\033[0m — switched\n", description, resolvedNs)
 			}
 
-			script := shell.EnvScript(ctxShellEval, tmpDir, kubeconfigPath, originalKC, contextName, resolvedNs)
+			script := shell.EnvScript(ctxShellEval, tmpDir, kubeconfigPath, originalKC, contextName, label, resolvedNs)
 			if script == "" {
 				os.RemoveAll(tmpDir)
 				return fmt.Errorf("unsupported shell type for --shell-eval: %s", ctxShellEval)
@@ -124,7 +122,7 @@ terminals.`,
 		// Subshell mode (legacy / no shell wrapper)
 		if !state.Quiet() {
 			cyan := color.New(color.FgCyan, color.Bold)
-			cyan.Printf("Switching to context: %s\n", contextName)
+			cyan.Printf("Switching to context: %s\n", description)
 		}
 
 		return shell.SpawnShell(contextName, ctxNamespace)
@@ -136,11 +134,7 @@ func completeContextNames(cmd *cobra.Command, args []string, toComplete string) 
 	if len(args) > 0 {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
-	cfg, _, err := kubeconfig.LoadAll()
-	if err != nil {
-		return nil, cobra.ShellCompDirectiveError
-	}
-	return cfg.ListContextNames(), cobra.ShellCompDirectiveNoFileComp
+	return contextCompletions()
 }
 
 func init() {
