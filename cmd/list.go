@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/fatih/color"
@@ -30,8 +31,15 @@ var listCtxCmd = &cobra.Command{
 		yellow := color.New(color.FgYellow)
 
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "  \tCONTEXT\tCLUSTER\tNAMESPACE\tUSER")
-		fmt.Fprintln(w, "  \t-------\t-------\t---------\t----")
+		// The ALIAS column only appears once there are aliases
+		aliases := loadAliases()
+		contexts := cfg.ListContextNames()
+		header, rule := "", ""
+		if len(aliases.Aliases) > 0 {
+			header, rule = "\tALIAS", "\t-----"
+		}
+		fmt.Fprintln(w, "  \tCONTEXT\tCLUSTER\tNAMESPACE\tUSER"+header)
+		fmt.Fprintln(w, "  \t-------\t-------\t---------\t----"+rule)
 
 		for _, ctx := range cfg.Contexts {
 			marker := " "
@@ -42,16 +50,20 @@ var listCtxCmd = &cobra.Command{
 			if ns == "" {
 				ns = "default"
 			}
+			alias := ""
+			if header != "" {
+				alias = "\t" + strings.Join(aliases.For(ctx.Name, contexts), ", ")
+			}
 
 			if ctx.Name == cfg.CurrentContext {
 				fmt.Fprintf(w, "%s\t", marker)
 				cyan.Fprintf(w, "%s", ctx.Name)
 				fmt.Fprintf(w, "\t%s\t", ctx.Context.Cluster)
 				yellow.Fprintf(w, "%s", ns)
-				fmt.Fprintf(w, "\t%s\n", ctx.Context.User)
+				fmt.Fprintf(w, "\t%s%s\n", ctx.Context.User, alias)
 			} else {
-				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
-					marker, ctx.Name, ctx.Context.Cluster, ns, ctx.Context.User)
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s%s\n",
+					marker, ctx.Name, ctx.Context.Cluster, ns, ctx.Context.User, alias)
 			}
 		}
 		w.Flush()

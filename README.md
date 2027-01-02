@@ -14,6 +14,7 @@ yaks uses **in-place eval-based switching** (bash, zsh, fish, PowerShell) so con
 - **Context switching** — switch contexts in-place via shell wrapper functions (no sub-shells)
 - **Namespace switching** — change namespaces within the current context, with existence validation
 - **Isolated sessions** — each session gets its own temporary kubeconfig
+- **Context aliases** — short names for long context names, optionally shown in the prompt
 - **Interactive selection** — uses [fzf](https://github.com/junegunn/fzf) when available, falls back to numbered list
 - **Shell prompt integration** — bash, zsh, fish, and PowerShell support
 - **Multi-kubeconfig** — merges all files from `KUBECONFIG` env var
@@ -81,6 +82,38 @@ yaks ctx my-cluster
 # Switch to a context with a specific namespace
 yaks ctx my-cluster -n kube-system
 ```
+
+### Context aliases
+
+Give long context names a short name, and use it anywhere yaks takes a context name:
+
+```bash
+# Add or change an alias
+yaks alias pay arn:aws:eks:us-east-1:123456789012:cluster/payments-prod
+
+# Use it
+yaks ctx pay
+yaks exec pay default -- kubectl get pods
+
+# List all aliases, show one, remove one
+yaks alias
+yaks alias pay
+yaks alias --delete pay
+```
+
+Aliases are stored in the yaks config file (see [Config file](#config-file)), which you can also edit by hand. To show the alias instead of the full name in your prompt, set `prompt.context`:
+
+```yaml
+aliases:
+  pay: arn:aws:eks:us-east-1:123456789012:cluster/payments-prod
+
+prompt:
+  context: alias   # default: name
+```
+
+Changes show in the prompt from your next switch. If an alias has the same name as a real context, the real context wins. Hooks and `YAKS_CONTEXT` always use the full name.
+
+> **Note:** If you use the PowerShell module and are upgrading, run `yaks init powershell --module --install` again to get aliases in the prompt.
 
 ### Switch namespace
 
@@ -218,9 +251,18 @@ kns kube-system  # same as: yaks ns kube-system
 
 Tab completion works with these aliases too.
 
+### Config file
+
+Aliases, the prompt setting and hooks live in one file:
+
+- Windows: `%APPDATA%\yaks\config.yaml`
+- Linux and macOS: `~/.config/yaks/config.yaml`, or `$XDG_CONFIG_HOME/yaks/config.yaml`
+
+Set `YAKS_CONFIG` to use a different path.
+
 ### Hooks
 
-yaks supports pre, post, and exit hooks that run shell commands at context-switch lifecycle points. Create a config file at `~/.config/yaks/config.yaml` (or set `YAKS_CONFIG` to a custom path):
+yaks supports pre, post, and exit hooks that run shell commands at context-switch lifecycle points. Add them to the [config file](#config-file):
 
 ```yaml
 hooks:
@@ -328,6 +370,7 @@ Now every time you enter a prod context, your terminal goes red. When you `exit`
 | `KUBECONFIG` | Path to the temporary isolated kubeconfig created for this shell session |
 | `YAKS_ACTIVE` | Set to `1` when inside a yaks-managed shell; unset otherwise |
 | `YAKS_CONTEXT` | Name of the active Kubernetes context |
+| `YAKS_CONTEXT_LABEL` | Text the prompt shows for the context: its full name, or an alias if `prompt.context` is `alias` |
 | `YAKS_NAMESPACE` | Name of the active namespace |
 | `YAKS_TMPDIR` | Path to the temporary directory holding the isolated kubeconfig for this session |
 | `YAKS_KUBECONFIG` | Original `KUBECONFIG` path(s) preserved for context switching |
@@ -336,7 +379,7 @@ Now every time you enter a prod context, your terminal goes red. When you `exit`
 
 | Variable | Description |
 |---|---|
-| `YAKS_CONFIG` | Override the hooks config file path (default: `~/.config/yaks/config.yaml`, or `$XDG_CONFIG_HOME/yaks/config.yaml`) |
+| `YAKS_CONFIG` | Override the [config file](#config-file) path |
 | `YAKS_SILENT` | Set to `1` to suppress status messages when switching context/namespace |
 | `YAKS_NO_PROMPT` | Set to `1` to suppress the shell prompt segment (the `[context|namespace]` prefix) even when `yaks init` is sourced |
 | `SHELL` | Used to detect which shell to spawn and which shell runs hook commands (falls back to `/bin/zsh`, `/bin/bash`, `/bin/sh`) |
@@ -350,6 +393,7 @@ yaks/
 │   ├── root.go               # Root command & subcommand registration
 │   ├── activate.go           # Activate session from current kubeconfig context
 │   ├── ctx.go                # Context switching command
+│   ├── alias.go              # Context alias command
 │   ├── ns.go                 # Namespace switching command
 │   ├── exec.go               # Run command in context without shell
 │   ├── info.go               # Status/info display
@@ -360,6 +404,7 @@ yaks/
 ├── pkg/
 │   ├── kubeconfig/           # Kubeconfig parsing, loading, merging, saving
 │   ├── shell/                # Shell integration & isolated kubeconfig setup
+│   ├── alias/                # Context alias config, lookup and editing
 │   ├── hooks/                # Pre/post/exit hook config and execution
 │   ├── state/                # Environment-based state management
 │   ├── prompt/               # Shell prompt integration scripts

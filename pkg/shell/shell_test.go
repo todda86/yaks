@@ -128,7 +128,7 @@ func TestBuildEnv(t *testing.T) {
 	t.Setenv("YAKS_ACTIVE", "")
 	t.Setenv("YAKS_KUBECONFIG", "")
 
-	env := buildEnv("/tmp/kc", "my-ctx", "my-ns", 2)
+	env := buildEnv("/tmp/kc", "my-ctx", "my-ctx", "my-ns", 2)
 
 	envMap := make(map[string]string)
 	for _, e := range env {
@@ -169,7 +169,7 @@ func TestBuildEnv_FiltersExisting(t *testing.T) {
 	t.Setenv("YAKS_ACTIVE", "0")
 	t.Setenv("YAKS_KUBECONFIG", "/original/config")
 
-	env := buildEnv("/new/config", "new-ctx", "new-ns", 1)
+	env := buildEnv("/new/config", "new-ctx", "new-ctx", "new-ns", 1)
 
 	envMap := make(map[string]string)
 	for _, e := range env {
@@ -210,7 +210,7 @@ func TestBuildEnv_PreservesOtherVars(t *testing.T) {
 	t.Setenv("MY_CUSTOM_VAR", "hello")
 	t.Setenv("PATH", "/usr/bin")
 
-	env := buildEnv("/tmp/kc", "ctx", "ns", 1)
+	env := buildEnv("/tmp/kc", "ctx", "ctx", "ns", 1)
 
 	envMap := make(map[string]string)
 	for _, e := range env {
@@ -505,7 +505,7 @@ func TestExecCommand_EnvIsolation(t *testing.T) {
 }
 
 func TestEnvScript_Fish(t *testing.T) {
-	got := EnvScript("fish", "/tmp/yaks-123", "/tmp/yaks-123/config", "/home/user/.kube/config", "prod", "default")
+	got := EnvScript("fish", "/tmp/yaks-123", "/tmp/yaks-123/config", "/home/user/.kube/config", "prod", "prod", "default")
 	if !strings.Contains(got, "set -gx KUBECONFIG") {
 		t.Error("fish EnvScript missing KUBECONFIG")
 	}
@@ -527,7 +527,7 @@ func TestEnvScript_Fish(t *testing.T) {
 }
 
 func TestEnvScript_Bash(t *testing.T) {
-	got := EnvScript("bash", "/tmp/yaks-123", "/tmp/yaks-123/config", "/home/user/.kube/config", "prod", "kube-system")
+	got := EnvScript("bash", "/tmp/yaks-123", "/tmp/yaks-123/config", "/home/user/.kube/config", "prod", "prod", "kube-system")
 	if !strings.Contains(got, "export KUBECONFIG=") {
 		t.Error("bash EnvScript missing KUBECONFIG")
 	}
@@ -543,7 +543,7 @@ func TestEnvScript_Bash(t *testing.T) {
 }
 
 func TestEnvScript_Zsh(t *testing.T) {
-	got := EnvScript("zsh", "/tmp/yaks-123", "/tmp/yaks-123/config", "/home/user/.kube/config", "staging", "monitoring")
+	got := EnvScript("zsh", "/tmp/yaks-123", "/tmp/yaks-123/config", "/home/user/.kube/config", "staging", "staging", "monitoring")
 	if !strings.Contains(got, "export KUBECONFIG=") {
 		t.Error("zsh EnvScript missing KUBECONFIG")
 	}
@@ -553,7 +553,7 @@ func TestEnvScript_Zsh(t *testing.T) {
 }
 
 func TestEnvScript_PowerShell(t *testing.T) {
-	got := EnvScript("powershell", "/tmp/yaks-123", "/tmp/yaks-123/config", "/home/.kube/config", "ctx", "ns")
+	got := EnvScript("powershell", "/tmp/yaks-123", "/tmp/yaks-123/config", "/home/.kube/config", "ctx", "ctx", "ns")
 	if !strings.Contains(got, "$env:KUBECONFIG") {
 		t.Error("powershell EnvScript missing KUBECONFIG")
 	}
@@ -569,7 +569,7 @@ func TestEnvScript_PowerShell(t *testing.T) {
 }
 
 func TestEnvScript_Unsupported(t *testing.T) {
-	got := EnvScript("tcsh", "/tmp", "/tmp/config", "/home/.kube/config", "ctx", "ns")
+	got := EnvScript("tcsh", "/tmp", "/tmp/config", "/home/.kube/config", "ctx", "ctx", "ns")
 	if got != "" {
 		t.Errorf("EnvScript(tcsh) = %q, want empty", got)
 	}

@@ -38,7 +38,16 @@ Examples:
 			ea.namespace = execNamespace
 		}
 
-		exitCode, err := shell.ExecCommand(ea.context, ea.namespace, ea.command)
+		cfg, _, err := kubeconfig.LoadAll()
+		if err != nil {
+			return err
+		}
+		contextName, err := loadAliases().Resolve(ea.context, cfg.ListContextNames())
+		if err != nil {
+			return err
+		}
+
+		exitCode, err := shell.ExecCommand(contextName, ea.namespace, ea.command)
 		if err != nil {
 			return err
 		}
@@ -115,11 +124,7 @@ func completeExecArgs(cmd *cobra.Command, args []string, toComplete string) ([]s
 	switch len(args) {
 	case 0:
 		// Complete context names
-		cfg, _, err := kubeconfig.LoadAll()
-		if err != nil {
-			return nil, cobra.ShellCompDirectiveError
-		}
-		return cfg.ListContextNames(), cobra.ShellCompDirectiveNoFileComp
+		return contextCompletions()
 	case 1:
 		// Complete namespace names
 		ns, err := getClusterNamespaces()

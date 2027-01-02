@@ -14,7 +14,7 @@ func PromptSegment() string {
 		return ""
 	}
 
-	ctx := state.GetCurrentContext()
+	ctx := state.GetContextLabel()
 	ns := state.GetCurrentNamespace()
 
 	if ctx == "" {
@@ -34,7 +34,7 @@ func PromptSegmentColored() string {
 		return ""
 	}
 
-	ctx := state.GetCurrentContext()
+	ctx := state.GetContextLabel()
 	ns := state.GetCurrentNamespace()
 
 	if ctx == "" {
@@ -55,7 +55,7 @@ func ZshPrompt() string {
 		return ""
 	}
 
-	ctx := state.GetCurrentContext()
+	ctx := state.GetContextLabel()
 	ns := state.GetCurrentNamespace()
 
 	if ctx == "" {
@@ -74,7 +74,11 @@ func FishPrompt() string {
 	return strings.TrimSpace(`
 if set -q YAKS_ACTIVE; and not set -q YAKS_NO_PROMPT
     set_color cyan
-    echo -n $YAKS_CONTEXT
+    if test -n "$YAKS_CONTEXT_LABEL"
+        echo -n $YAKS_CONTEXT_LABEL
+    else
+        echo -n $YAKS_CONTEXT
+    end
     set_color normal
     echo -n '|'
     set_color yellow
@@ -91,7 +95,7 @@ func BashPrompt() string {
 		return ""
 	}
 
-	ctx := state.GetCurrentContext()
+	ctx := state.GetContextLabel()
 	ns := state.GetCurrentNamespace()
 
 	if ctx == "" {
@@ -135,7 +139,7 @@ __yaks_prompt_command() {
     if [ -n "$YAKS_ACTIVE" ] && [ -z "$YAKS_NO_PROMPT" ]; then
         # Leave the variables for bash to expand when it draws the prompt. Their
         # values are not expanded again, so $(...) in a name is never executed.
-        PS1="[\[\033[1;36m\]\${YAKS_CONTEXT}\[\033[0m\]|\[\033[1;33m\]\${YAKS_NAMESPACE}\[\033[0m\]] ${__yaks_orig_ps1}"
+        PS1="[\[\033[1;36m\]\${YAKS_CONTEXT_LABEL:-\$YAKS_CONTEXT}\[\033[0m\]|\[\033[1;33m\]\${YAKS_NAMESPACE}\[\033[0m\]] ${__yaks_orig_ps1}"
     else
         PS1="$__yaks_orig_ps1"
     fi
@@ -197,7 +201,8 @@ fi
 __yaks_update_prompt() {
     if [[ -n "$YAKS_ACTIVE" ]] && [[ -z "$YAKS_NO_PROMPT" ]]; then
         # Double any % so names are not read as prompt escapes
-        __yaks_ps1_ctx="${YAKS_CONTEXT//\%/%%}"
+        __yaks_ps1_ctx="${YAKS_CONTEXT_LABEL:-$YAKS_CONTEXT}"
+        __yaks_ps1_ctx="${__yaks_ps1_ctx//\%/%%}"
         __yaks_ps1_ns="${YAKS_NAMESPACE//\%/%%}"
         if [[ -o prompt_subst ]]; then
             # Leave the variables for zsh to expand when it draws the prompt, so
@@ -257,7 +262,11 @@ func fishInit() string {
 function __yaks_ps1
     if set -q YAKS_ACTIVE; and not set -q YAKS_NO_PROMPT
         set_color cyan
-        echo -n $YAKS_CONTEXT
+        if test -n "$YAKS_CONTEXT_LABEL"
+            echo -n $YAKS_CONTEXT_LABEL
+        else
+            echo -n $YAKS_CONTEXT
+        end
         set_color normal
         echo -n '|'
         set_color yellow
@@ -442,7 +451,7 @@ if ("$function:prompt" -notlike '*__yaks_orig_prompt*') {
 function prompt {
     $p = & $__yaks_orig_prompt
     if ($env:YAKS_ACTIVE -eq '1' -and -not $env:YAKS_NO_PROMPT) {
-        $ctx = $env:YAKS_CONTEXT
+        $ctx = if ($env:YAKS_CONTEXT_LABEL) { $env:YAKS_CONTEXT_LABEL } else { $env:YAKS_CONTEXT }
         $ns  = $env:YAKS_NAMESPACE
         if ($ctx) {
             $p = "$([char]27)[1;36m$ctx$([char]27)[0m|$([char]27)[1;33m$ns$([char]27)[0m $p"
@@ -539,7 +548,7 @@ if (-not (Get-Variable -Name '__yaks_orig_prompt' -Scope Script -ErrorAction Sil
 function prompt {
     $p = if ($script:__yaks_orig_prompt) { & $script:__yaks_orig_prompt } else { "PS $($executionContext.SessionState.Path.CurrentLocation)$('>' * ($nestedPromptLevel + 1)) " }
     if ($env:YAKS_ACTIVE -eq '1' -and -not $env:YAKS_NO_PROMPT) {
-        $ctx = $env:YAKS_CONTEXT
+        $ctx = if ($env:YAKS_CONTEXT_LABEL) { $env:YAKS_CONTEXT_LABEL } else { $env:YAKS_CONTEXT }
         $ns  = $env:YAKS_NAMESPACE
         if ($ctx) {
             $p = "$([char]27)[1;36m$ctx$([char]27)[0m|$([char]27)[1;33m$ns$([char]27)[0m $p"

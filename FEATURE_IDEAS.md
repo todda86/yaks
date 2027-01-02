@@ -7,7 +7,7 @@
 
 ## Productivity
 
-- **Context aliases** — Short names for long context strings (`yaks alias p prod-us-east-1-eks-cluster`), so `yaks ctx p` just works.
+- **Context aliases** — ✅ **IMPLEMENTED** — Short names for long context strings (`yaks alias p prod-us-east-1-eks-cluster`), so `yaks ctx p` just works. See `requirements/context-aliases.md`.
 - **Bookmarks** — Save context+namespace combos as named shortcuts (`yaks bookmark save my-app prod monitoring`).
 - **Recent contexts** — `yaks recent` to show/switch to your last N context+namespace combos, ordered by recency.
 - **Namespace caching** — Cache namespace lists per context with a TTL so switching is instant instead of hitting the API every time.
@@ -25,7 +25,7 @@
 - **`yaks edit`** — Open context/cluster config in `$EDITOR`.
 - **`yaks delete`** — Remove a context from kubeconfig.
 - **`yaks import`** — Merge a new kubeconfig file into the default one.
-- **Config file** (`~/.config/yaks/config.yaml`) — Persistent settings for aliases, groups, hooks, cache TTL, prod-warning patterns.
+- **Config file** (`~/.config/yaks/config.yaml`) — Persistent settings. Aliases, the prompt setting and hooks are ✅ **IMPLEMENTED**; groups, cache TTL and prod-warning patterns are not.
 
 ## Visibility
 

@@ -3,6 +3,8 @@
 Lessons learned from building the Tanium enterprise deployment package.
 These changes would simplify shell integration across all platforms.
 
+**Status: all four are covered.** See the table at the end.
+
 ---
 
 ## 1. `yaks activate` command
@@ -106,9 +108,9 @@ output from #3 could handle this automatically.
 
 ## Priority
 
-| # | Change | Impact | Effort | Platforms |
-|---|--------|--------|--------|-----------|
-| 1 | `yaks activate --shell-eval` | High | Low | All |
-| 2 | `--quiet` on `--shell-eval` | Medium | Low | All |
-| 3 | `yaks init powershell --module` | High | Medium | PowerShell |
-| 4 | Completion re-registration | Low | Low | PowerShell |
+| # | Change | Impact | Effort | Platforms | Status |
+|---|--------|--------|--------|-----------|--------|
+| 1 | `yaks activate --shell-eval` | High | Low | All | Done |
+| 2 | `--quiet` on `--shell-eval` | Medium | Low | All | Covered by `YAKS_SILENT=1` instead of a flag |
+| 3 | `yaks init powershell --module` | High | Medium | PowerShell | Done |
+| 4 | Completion re-registration | Low | Low | PowerShell | Done |
